@@ -13,7 +13,7 @@ services:
       - ./wireguard:/config
       - /lib/modules:/lib/modules
     ports:
-      - "${VPS_WG_PORT}:51820/udp"
+      - "${VPS_WG_PORT}:${VPS_WG_PORT}/udp"
     sysctls:
       - net.ipv4.conf.all.src_valid_mark=1
       - net.ipv4.ip_forward=1
