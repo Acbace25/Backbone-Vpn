@@ -189,4 +189,4 @@ bash tests/test_setup.sh
 
 ## License
 
-MIT - see [LICENSE](LICENSE).
+GNU General Public License v3.0 (GPLv3) - see [LICENSE](LICENSE).
