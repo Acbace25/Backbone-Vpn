@@ -1,0 +1,32 @@
+# ==============================================================================
+# Backbone VPN - Port Forwarding Rules
+# ==============================================================================
+# Format (whitespace-separated):
+#   PUBLIC_PORT  PROTO  TARGET_HOST           TARGET_PORT  PROXY_PROTO  # Optional comment
+#
+# Fields:
+#   PUBLIC_PORT : Port exposed on the VPS (1-65535)
+#   PROTO       : tcp | udp | both
+#   TARGET_HOST :
+#     - In 'kernel' mode: use 'local' (or a Docker container name on the homelab host
+#       that publishes TARGET_PORT) OR a separate LAN IP (e.g. 192.168.1.50).
+#     - In 'stream' mode: Docker container/service name on HOMELAB_DOCKER_NETWORK
+#       (e.g. nginx-proxy-manager, wg-easy) OR a reachable LAN IP.
+#   TARGET_PORT : Destination port on TARGET_HOST (1-65535)
+#   PROXY_PROTO : auto | on | off  (used in 'stream' mode only; ignored in 'kernel' mode
+#                 because kernel mode preserves Real Client IPs natively!)
+#
+# After editing this file, run: ./setup.sh sync
+# ==============================================================================
+
+# Nginx Proxy Manager / Reverse Proxy (HTTP & HTTPS)
+80    tcp   nginx-proxy-manager   80      auto   # HTTP to Reverse Proxy
+443   tcp   nginx-proxy-manager   443     auto   # HTTPS to Reverse Proxy
+
+# wg-easy VPN pass-through (optional - or use './setup.sh peer add' for direct Hub-Peer VPN)
+51820 udp   wg-easy               51820   off    # wg-easy WireGuard VPN
+
+# Example: Game servers on a Docker container or separate LAN PC (uncomment to enable)
+# 25565 tcp   192.168.1.50        25565   off    # Minecraft Java on LAN PC
+# 19132 udp   192.168.1.50        19132   off    # Minecraft Bedrock on LAN PC
+# 2456  both  valheim             2456    off    # Valheim container (TCP + UDP)

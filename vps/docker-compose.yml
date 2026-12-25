@@ -1,33 +1,58 @@
+# Backbone VPN - VPS Stream Engine (Portable / Container-Only Mode)
+# Selected automatically when FORWARDING_ENGINE=stream via COMPOSE_FILE in vps/.env.
 services:
   backbone-wg:
-    image: ghcr.io/linuxserver/wireguard
+    image: ghcr.io/linuxserver/wireguard:latest
     container_name: vps-backbone-wg
     cap_add:
       - NET_ADMIN
-      - SYS_MODULE
+      # Uncomment only on older Linux kernels (< 5.6) without built-in WireGuard:
+      # - SYS_MODULE
+    security_opt:
+      - no-new-privileges:true
     environment:
-      - PUID=1000
-      - PGID=1000
-      - TZ=Etc/UTC
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Etc/UTC}
     volumes:
       - ./wireguard:/config
-      - /lib/modules:/lib/modules
+      # Uncomment only if SYS_MODULE is enabled above:
+      # - /lib/modules:/lib/modules:ro
     ports:
-      - "${VPS_WG_PORT}:${VPS_WG_PORT}/udp"
+      # WireGuard backbone tunnel port (forwarded service ports are auto-merged via docker-compose.override.yml)
+      - "${VPS_WG_PORT:-51700}:${VPS_WG_PORT:-51700}/udp"
     sysctls:
       - net.ipv4.conf.all.src_valid_mark=1
       - net.ipv4.ip_forward=1
+    healthcheck:
+      test: ["CMD-SHELL", "wg show wg0 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped
 
   vps-forwarder:
-    image: nginx:latest
+    image: nginx:1.27-alpine
     container_name: vps-nginx-forwarder
+    # Share backbone-wg's network namespace so Nginx can reach the WireGuard tunnel directly
+    network_mode: "service:backbone-wg"
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-    ports:
-      - "80:80/tcp"
-      - "443:443/tcp"
-      - "51820:51820/udp" # Example: WG-easy VPN pass-through
+      - ./nginx/streams.conf:/etc/nginx/streams.conf:ro
     depends_on:
-      - backbone-wg
+      backbone-wg:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
     restart: unless-stopped

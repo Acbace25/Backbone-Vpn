@@ -1,25 +1,192 @@
-# backbone-vpn
-Connect a VPS to your homelab over WireGuard without opening home router ports.
+# Backbone VPN
 
-# THIS PROJECT IS CURRENTLY UNDER DEVELOPMENT / NOT FINISHED
+Connect a Cloud VPS to your homelab over WireGuard without opening a single port on your home router.
 
-Backbone VPN is a lightweight self-hosted tool designed to connect your homelab to your VPS using wireguard. It also allows you to mask your public IP address and securely port-forward without ever opening a single port on your home router.
+Backbone VPN is a self-hosted, security-hardened ingress tunnel designed for homelabbers behind NAT or CGNAT. It masks your home public IP, preserves **native Real Client IPs** for both TCP and UDP, auto-generates strict **VPS UFW** and **Homelab `DOCKER-USER`** firewall rules, tunes kernel **TCP BBR + `TCPMSS` clamping**, and includes a built-in **Hub-Peer Admin VPN manager** so you can reach your homelab securely from anywhere.
 
-This was something I built for myself when I began building my homelab as I didn't like the port-forwarding and exposed IP address.
+---
 
-Features:
-* **No Router Port-Forwarding:** No need to open ports on your home network.
-* **IP Masking By Design:** The public internet only sees your Cloud VPS. 
-* **Strict Split-Tunneling:** Only ingress traffic runs over the VPN. Your homelab's standard outbound traffic (downloads, system updates) routes through your normal network.
-* **Layer-4 Stream Proxying:** Uses Nginx stream blocks on the VPS for ultra-low latency TCP/UDP forwarding.
+## Choose Your Forwarding Engine
 
-Simple architecture diagram:
+During `./setup.sh init`, choose the engine that best fits your host:
+
+| Feature | **`kernel` Mode (Recommended / Default)** | **`stream` Mode (Portable / Container-Only)** |
+| :--- | :--- | :--- |
+| **How it forwards** | Pure Linux kernel WireGuard + `iptables` DNAT + Homelab `CONNMARK` Policy-Based Routing (`table 100`) | Bridge-mode WireGuard + Nginx Layer-4 `stream` containers on both ends |
+| **Performance / CPU** | **Highest** (zero userspace proxy hops) | Good (2 Nginx L4 proxy hops) |
+| **Real Client IPs (TCP & UDP)** | **Native out of the box** (works with standard Nginx Proxy Manager, Jellyfin, Immich, Nextcloud, Matrix, CrowdSec, game servers) | TCP only via optional PROXY Protocol (requires NPMplus/Traefik/Caddy); no real IPs for UDP |
+| **TCP MSS Clamping (`MTU 9000 -> 1420`)** | **Built-in automatically** (prevents Oracle Cloud / PPPoE HTTPS stalls) | Manual host tuning |
+| **Host Requirements** | Standard Linux host (Ubuntu, Debian, Proxmox VM, Raspberry Pi) with `network_mode: host` | Any Docker host, including locked-down NAS boxes (Synology, TrueNAS) |
+
+---
+
+## Key Features
+
+* **Zero Home Router Port-Forwarding:** Homelab connects outbound with `PersistentKeepalive = 25` - works behind NAT and CGNAT.
+* **End-to-End TLS Stays at Home:** Your VPS never holds SSL private keys or decrypts HTTPS payloads.
+* **Strict Split-Tunneling:** Only forwarded ingress traffic uses `wg0` (`Table = off` + `CONNMARK` `table 100`). Homelab updates, backups, and downloads continue going straight out your home ISP.
+* **Native Real Client IPs (No `MASQUERADE`):** Homelab CrowdSec, Fail2Ban, reverse proxy access logs, and game servers see real visitor IPs natively in `kernel` mode.
+* **Auto-Generated Firewalls:** `./setup.sh sync` generates `vps/apply-firewall.sh` (rate-limited SSH + exact UFW routes) and `homelab/apply-firewall.sh` (strict `DOCKER-USER` allowlist on `wg0` so Docker never bypasses UFW).
+* **Post-Quantum Tunnel Hardening:** Generates WireGuard keypairs + `PresharedKey` (`wg genpsk`) and locks all secrets and deployment bundles to `chmod 600`.
+* **Built-In TCP BBR & Routing Tuner:** Includes `scripts/apply-tuning.sh` (`fq`, `bbr`, 16 MiB socket buffers, `rp_filter=2`).
+* **Direct Hub-Peer Admin VPN (`./setup.sh peer`):** Add phones/laptops directly to the VPS WireGuard hub with optional QR codes - zero WireGuard-inside-WireGuard overhead.
+* **Single-File Port Manager (`ports.conf`):** Define TCP, UDP, or `both` forwards to local Docker apps or separate LAN PCs in one file.
+* **Self-Contained Deploy Bundles & Diagnostics:** Export `chmod 600` tarballs via `./setup.sh export` and verify handshakes, PBR tables, iptables chains, and pings via `./setup.sh status`.
+
+---
+
+## Architecture (`kernel` Mode - Default)
 
 ```text
-[Public Internet] --> (Ports 80, 443, 51820) --> [VPS] --> [Backbone-Vps Container]
-                                                                      |
-                                                         ({Nginx Proxy & Wireguard VPN})
-                                                                      |
-                                                            (WireGuard UDP Tunnel)
-                                                                      |
-                                                                  [Homelab] --> [Reverse Proxy / Apps]
+[Public Internet / Cloudflare]
+              |
+              |  App Ports (e.g. 80/tcp, 443/tcp, 51820/udp, 25565/tcp)
+              v
++-------------------------------------------------------------------+
+| Cloud VPS (vps/docker-compose.kernel.yml, network_mode: host)     |
+|   1. Cloud Security List + CrowdSec (INPUT & FORWARD)             |
+|   2. UFW (vps/apply-firewall.sh: limit 22/tcp + exact wg0 routes) |
+|   3. wg-hooks.sh: BACKBONE_DNAT (NO MASQUERADE) + TCPMSS clamping |
+|   4. vps-backbone-wg (WireGuard 10.13.13.1, UDP 51700, MTU 1420)  |
++---------------------------------+---------------------------------+
+                                  |
+             WireGuard UDP Tunnel (10.13.13.0/24, BBR + fq)
+            (Real External Client Source IP Preserved Intact)
+                                  |
++---------------------------------v---------------------------------+
+| Homelab (homelab/docker-compose.kernel.yml, network_mode: host)   |
+|   5. homelab-backbone-wg (10.13.13.2, Table=off, AllowedIPs=0/0)  |
+|   6. wg-hooks.sh: CONNMARK 0x100 + table 100 PBR (symm. replies)  |
+|   7. DOCKER-USER (homelab/apply-firewall.sh: strict wg0 allowlist)|
+|   8. Homelab CrowdSec + Reverse Proxy (NPM / Caddy / Traefik)     |
++--------------------+--------------------+-------------------------+
+                     |                    |
+                     v                    v
+        [Docker Apps / NPM / Apps]   [Separate LAN PC / Games]
+          (Real Client IPs!)          (e.g. 192.168.1.50)
+```
+
+---
+
+## Prerequisites
+
+* A Linux VPS with a public IPv4 address (or DDNS hostname), Docker, and Docker Compose v2
+* A Linux homelab running Docker and Docker Compose v2
+* `wireguard-tools` (`wg`) **or** Docker installed on the machine where you run `./setup.sh`
+
+---
+
+## Quick Start
+
+### 1. Clone and initialize
+
+```bash
+git clone https://github.com/Acbace25/Backbone-Vpn.git
+cd Backbone-Vpn
+chmod +x setup.sh scripts/apply-tuning.sh
+./setup.sh init
+```
+
+`./setup.sh init` prompts for your engine (`kernel` or `stream`), VPS IP/hostname, WireGuard port (`51700`), MTU (`1420` for fiber/cable or `1380` for PPPoE), and homelab LAN subnet, then generates all keys (`chmod 600`), `.env` files, `ports.conf`, hook/stream configs, and firewall scripts.
+
+### 2. Configure forwarded ports (and optional Admin VPN devices)
+
+```bash
+./setup.sh ports            # Interactive port manager (or edit ports.conf + ./setup.sh sync)
+./setup.sh peer add phone   # Optional: add direct Hub-Peer admin VPN device
+```
+
+Example `ports.conf`:
+
+```conf
+# PUBLIC_PORT  PROTO  TARGET_HOST           TARGET_PORT  PROXY_PROTO  # Comment
+80    tcp   nginx-proxy-manager   80      auto   # HTTP to Reverse Proxy
+443   tcp   nginx-proxy-manager   443     auto   # HTTPS to Reverse Proxy
+51820 udp   wg-easy               51820   off    # wg-easy WireGuard VPN
+25565 tcp   192.168.1.50          25565   off    # Minecraft Java on LAN PC
+2456  both  valheim               2456    off    # Valheim container (TCP + UDP)
+```
+
+### 3. Export self-contained deployment bundles
+
+```bash
+./setup.sh export
+```
+
+This creates `chmod 600` bundles in `dist/`:
+* `dist/backbone-vps.tar.gz`
+* `dist/backbone-homelab.tar.gz`
+
+### 4. Deploy on your VPS
+
+1. Open `51700/udp` and your forwarded ports in your cloud provider's firewall / VCN Security List.
+2. Copy, extract, tune, apply UFW, and start:
+   ```bash
+   mkdir -p ~/backbone-vpn
+   tar -xzf ~/backbone-vps.tar.gz -C ~/backbone-vpn
+   cd ~/backbone-vpn
+   sudo bash scripts/apply-tuning.sh
+   bash vps/apply-firewall.sh --dry-run   # Review rules first
+   sudo bash vps/apply-firewall.sh
+   cd vps && docker compose up -d
+   ```
+
+### 5. Deploy on your Homelab
+
+```bash
+mkdir -p ~/backbone-vpn
+tar -xzf ~/backbone-homelab.tar.gz -C ~/backbone-vpn
+cd ~/backbone-vpn
+sudo bash scripts/apply-tuning.sh
+bash homelab/apply-firewall.sh --dry-run   # Review DOCKER-USER block first
+sudo bash homelab/apply-firewall.sh
+cd homelab && docker compose up -d
+```
+
+*(Note: `COMPOSE_FILE` is set automatically in `vps/.env` and `homelab/.env`, so `docker compose up -d` launches the exact engine you chose.)*
+
+### 6. Verify everything
+
+```bash
+./setup.sh status
+```
+
+Checks `0600` key permissions, BBR / `rp_filter=2`, container health, `wg show` handshake freshness, cross-tunnel ping (`10.13.13.1` <-> `10.13.13.2`), active `BACKBONE_DNAT` / `BACKBONE_CONNMARK` / `table 100` PBR rules (kernel mode), or `nginx -t` (stream mode).
+
+---
+
+## Production Guides
+
+Battle-tested guides based on real-world homelab deployments:
+
+* **[Dual-Layer CrowdSec & Firewall Hardening](docs/crowdsec-and-firewall.md)** - Stopping Docker from bypassing UFW, CrowdSec on both hosts, and avoiding `HTTP 401` self-bans with Matrix / Nextcloud / OAuth2.
+* **[Split-Horizon Local DNS](docs/split-horizon-dns.md)** - Eliminate home LAN hairpinning and get full 1 Gbps+ local transfer speeds with Pi-hole, AdGuard Home, or Unbound.
+* **[Cloudflare Proxy vs DNS-Only & Real Client IPs](docs/cloudflare-and-real-ip.md)** - Which services belong on Orange Cloud vs Grey Cloud (Jellyfin ToS, >100 MB uploads), NPM `CF-Connecting-IP` config, and `stream` mode PROXY Protocol.
+* **[Admin VPN (Hub-Peer vs `wg-easy`) & Game Servers](docs/admin-vpn-and-gaming.md)** - Direct VPS hub peers without WireGuard-in-WireGuard, `wg-easy` MTU tuning, and LAN PC / Pterodactyl forwarding.
+
+---
+
+## CLI Reference
+
+```text
+./setup.sh                    Interactive menu
+./setup.sh init               First-time setup (choose kernel or stream engine, keys, configs)
+./setup.sh ports              Interactive port-forwarding manager
+./setup.sh peer               Manage direct Hub-Peer admin VPN devices (list|add|show|remove)
+./setup.sh sync               Regenerate engine hooks/streams & firewall scripts from ports.conf
+./setup.sh export             Build self-contained VPS & Homelab tar.gz bundles in dist/
+./setup.sh status             Run full tunnel, routing, firewall, and tuning diagnostics
+./setup.sh reset              Remove generated keys, .env files, peers, scripts, and bundles
+```
+
+## Testing
+
+Run the automated test suite (runs non-destructively in an isolated temporary directory):
+
+```bash
+bash tests/test_setup.sh
+```
+
+## License
+
+MIT - see [LICENSE](LICENSE).

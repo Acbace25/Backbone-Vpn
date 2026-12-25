@@ -1,0 +1,28 @@
+# Generated environment & secret files
+.env
+vps/.env
+homelab/.env
+
+# Generated WireGuard configs, private keys & hook scripts
+vps/wireguard/
+homelab/wireguard/
+
+# Generated Hub-Peer admin VPN configs & keys
+peers.conf
+peers/
+
+# Generated port forwarding & firewall configs (built from ports.conf)
+ports.conf
+vps/docker-compose.override.yml
+vps/nginx/streams.conf
+homelab/nginx/streams.conf
+vps/apply-firewall.sh
+homelab/apply-firewall.sh
+
+# Generated deployment bundles
+dist/
+*.tar.gz
+
+# OS / Editor
+.DS_Store
+Thumbs.db

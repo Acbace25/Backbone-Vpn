@@ -1,0 +1,34 @@
+# Backbone VPN - Homelab Kernel Engine (Default / Recommended)
+# Pure kernel-space WireGuard + CONNMARK Policy-Based Routing (table 100) for native Real Client IPs.
+# Selected automatically when FORWARDING_ENGINE=kernel via COMPOSE_FILE in homelab/.env.
+services:
+  backbone-wg-client:
+    image: ghcr.io/linuxserver/wireguard:latest
+    container_name: homelab-backbone-wg
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+      # Uncomment only on older Linux kernels (< 5.6) without built-in WireGuard:
+      # - SYS_MODULE
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
+      - TZ=${TZ:-Etc/UTC}
+    volumes:
+      - ./wireguard:/config
+      # Uncomment only if SYS_MODULE is enabled above:
+      # - /lib/modules:/lib/modules:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wg show wg0 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped

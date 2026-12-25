@@ -1,0 +1,24 @@
+# Example Homelab stream definitions (auto-generated into streams.conf by ./setup.sh)
+# Uses variables with Docker's 127.0.0.11 resolver for dynamic container DNS resolution.
+
+# HTTP to Nginx Proxy Manager (80/tcp -> nginx-proxy-manager:80)
+server {
+    listen 80;
+    set $upstream "nginx-proxy-manager:80";
+    proxy_pass $upstream;
+}
+
+# HTTPS to Nginx Proxy Manager (443/tcp -> nginx-proxy-manager:443)
+server {
+    listen 443;
+    set $upstream "nginx-proxy-manager:443";
+    proxy_pass $upstream;
+}
+
+# wg-easy WireGuard VPN (51820/udp -> wg-easy:51820)
+server {
+    listen 51820 udp;
+    set $upstream "wg-easy:51820";
+    proxy_pass $upstream;
+    proxy_timeout 120s;
+}
