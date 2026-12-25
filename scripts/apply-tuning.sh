@@ -3,6 +3,7 @@ set -euo pipefail
 
 # ==============================================================================
 # Backbone VPN - Host Network Performance & Routing Tuning
+# License: GNU GPLv3
 # Run on BOTH the VPS and the Homelab host (especially recommended for kernel mode).
 # Enables TCP BBR + fq, 16 MB socket buffers, IPv4 forwarding, and loose rp_filter=2
 # (required so asymmetric CONNMARK Policy-Based Routing works without packet drops).

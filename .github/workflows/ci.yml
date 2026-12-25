@@ -20,9 +20,13 @@ jobs:
 
       - name: Run ShellCheck on entrypoint, lib/ modules, scripts, and tests
         run: |
-          shellcheck -x -S warning setup.sh lib/*.sh scripts/apply-tuning.sh tests/test_setup.sh
+          shellcheck -x -S warning setup.sh lib/*.sh scripts/apply-tuning.sh tests/*.sh
 
-      - name: Run automated test suite (kernel + stream engines, generated script lint, firewalls, peers, compose)
+      - name: Run unit & edge-case tests
         run: |
-          chmod +x setup.sh scripts/apply-tuning.sh tests/test_setup.sh
+          chmod +x setup.sh scripts/apply-tuning.sh tests/*.sh
+          bash tests/test_unit.sh
+
+      - name: Run end-to-end integration tests (kernel + stream engines, generated script lint, firewalls, peers, compose)
+        run: |
           bash tests/test_setup.sh

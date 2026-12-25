@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Backbone VPN - Config & script generators (kernel hooks, Nginx streams, firewalls, peers)
+# License: GNU GPLv3
 # Sourced by setup.sh (do not execute directly).
 
 generate_kernel_hooks() {

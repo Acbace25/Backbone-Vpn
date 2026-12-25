@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Backbone VPN - Bundle exporter, diagnostics (status), and reset
+# License: GNU GPLv3
 # Sourced by setup.sh (do not execute directly).
 
 cmd_export() {

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Backbone VPN - First-time interactive & non-interactive initializer
+# License: GNU GPLv3
 # Sourced by setup.sh (do not execute directly).
 
 cmd_init() {

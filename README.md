@@ -192,6 +192,36 @@ Battle-tested guides based on real-world homelab deployments:
 
 ---
 
+## Project Structure
+
+```text
+Backbone-Vpn/
+├── setup.sh                           # Slim CLI & interactive menu entrypoint
+├── lib/
+│   ├── common.sh                      # Defaults, input validators, env I/O, keygen, ports.conf parser
+│   ├── generators.sh                  # Kernel wg-hooks, Nginx streams, UFW & DOCKER-USER generators
+│   ├── init.sh                        # First-time setup workflow (kernel or stream)
+│   ├── ports.sh                       # Interactive port-forwarding manager
+│   ├── peers.sh                       # Direct Hub-Peer admin VPN manager
+│   └── ops.sh                         # Tarball exporter, diagnostics (status), and reset
+├── vps/
+│   ├── docker-compose.kernel.yml      # VPS kernel engine (host networking, zero Nginx)
+│   ├── docker-compose.yml             # VPS stream engine (portable bridge + Nginx L4)
+│   └── nginx/                         # Stream engine Nginx templates
+├── homelab/
+│   ├── docker-compose.kernel.yml      # Homelab kernel engine (CONNMARK PBR table 100)
+│   ├── docker-compose.yml             # Homelab stream engine (portable bridge + Nginx L4)
+│   └── nginx/                         # Stream engine Nginx templates
+├── scripts/
+│   └── apply-tuning.sh                # TCP BBR + fq + 16 MiB buffers + rp_filter=2 host tuner
+├── docs/                              # CrowdSec, Recovery/Native WG, Split-DNS, Cloudflare, Admin VPN guides
+└── tests/
+    ├── test_unit.sh                   # Validator, ports.conf edge-case & generator unit tests
+    └── test_setup.sh                  # End-to-end kernel/stream, firewall, peer & Compose integration tests
+```
+
+---
+
 ## CLI Reference
 
 ```text
@@ -207,9 +237,10 @@ Battle-tested guides based on real-world homelab deployments:
 
 ## Testing
 
-Run the automated test suite (runs non-destructively in an isolated temporary directory):
+Run both the unit test suite and the end-to-end integration suite (completely isolated in temporary directories):
 
 ```bash
+bash tests/test_unit.sh
 bash tests/test_setup.sh
 ```
 

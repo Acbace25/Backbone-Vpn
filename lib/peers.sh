@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Backbone VPN - Direct Hub-Peer Admin VPN manager
+# License: GNU GPLv3
 # Sourced by setup.sh (do not execute directly).
 
 get_vps_pubkey() {

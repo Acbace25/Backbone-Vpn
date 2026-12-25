@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Backbone VPN - Shared defaults, validators, env I/O, keygen, and ports.conf parser
+# License: GNU GPLv3
 # Sourced by setup.sh (do not execute directly).
 # shellcheck disable=SC2034
 

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # ==============================================================================
-# Backbone VPN Automated Test Suite
+# Backbone VPN Automated Integration Test Suite
+# License: GNU GPLv3
 # Runs completely isolated inside a temporary directory (never touches repo state).
 # ==============================================================================
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Backbone VPN - Interactive port forwarding manager
+# License: GNU GPLv3
 # Sourced by setup.sh (do not execute directly).
 
 list_ports() {
