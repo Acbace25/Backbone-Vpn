@@ -18,11 +18,11 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq wireguard-tools shellcheck
 
-      - name: Run ShellCheck on all shell scripts
+      - name: Run ShellCheck on entrypoint, lib/ modules, scripts, and tests
         run: |
-          shellcheck -S warning setup.sh scripts/apply-tuning.sh tests/test_setup.sh
+          shellcheck -x -S warning setup.sh lib/*.sh scripts/apply-tuning.sh tests/test_setup.sh
 
-      - name: Run automated test suite (kernel + stream engines, firewalls, peers, compose)
+      - name: Run automated test suite (kernel + stream engines, generated script lint, firewalls, peers, compose)
         run: |
           chmod +x setup.sh scripts/apply-tuning.sh tests/test_setup.sh
           bash tests/test_setup.sh

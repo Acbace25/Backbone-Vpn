@@ -1,4 +1,19 @@
-# Admin VPN (Hub-Peer vs `wg-easy`) & Game Server Forwarding
+# Admin VPN (Hub-Peer vs `wg-easy` vs Tailscale) & Game Server Forwarding
+
+## Choosing the Right Admin VPN Option
+
+Before setting up remote SSH/LAN access to your homelab, compare the three common patterns:
+
+| Option | How It Works | Best For | Tradeoffs |
+| :--- | :--- | :--- | :--- |
+| **Backbone Hub-Peer (`./setup.sh peer`)** | Phone/laptop connects directly to your VPS WireGuard hub (`51700/udp`), then routes to Homelab (`10.13.13.2`) and LAN | **Minimal, low-latency personal admin/SSH/LAN access** with zero extra containers, zero third-party control planes, and no WG-in-WG overhead | Managed via CLI (`./setup.sh peer`), no web UI |
+| **`wg-easy` on the VPS** | Run `wg-easy` directly on the VPS instead of forwarding `51820` to the homelab | Giving friends/family a clean Web UI for VPN profiles without WireGuard-in-WireGuard | Runs an extra admin web UI on the untrusted VPS |
+| **`wg-easy` on the Homelab (forwarded via `ports.conf`)** | Backbone forwards `51820/udp` into `wg-easy` running at home | Keeping all VPN user configs & Web UI strictly inside your homelab | Double WireGuard encapsulation (must lower inner `wg-easy` MTU to `1280`-`1340`) |
+| **Tailscale / Headscale** | Mesh overlay VPN with automatic NAT traversal and ACLs | Zero-config multi-device mesh + instant fallback if your VPS goes down | Relies on Tailscale's control plane (unless self-hosting Headscale) |
+
+> **Pro tip:** Many homelabbers use **Backbone Hub-Peer** (or `wg-easy`) as their primary admin VPN and keep **Tailscale** installed as an independent out-of-band emergency SSH fallback in case the VPS is ever unreachable.
+
+---
 
 ## 1. Direct Hub-Peer Admin VPN (Recommended - Zero Double-Encapsulation)
 
